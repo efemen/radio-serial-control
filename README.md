@@ -64,6 +64,8 @@ Tests: `lua tests/test_n3ctl.lua` (the radio script against stand-ins for EdgeTX
   (`make_model.py <your model.yml> <out.yml>`). Your own model files stay out of this repo.
 - `radio_serial_control/`: Python package (`link.py`: port and protocol; `cli.py`: test modes).
 - `tests/`: Lua and Python tests.
+- `tools/voiced_telem.sh`, `tools/analyse_telem.py`: hands-on telemetry run with spoken (Turkish)
+  cues so nobody needs a watch, and its summary.
 
 ## The radio and drone
 
