@@ -43,7 +43,7 @@ with Radio() as radio:                 # finds /dev/cu.usbmodem*, or Radio("/dev
 ```
 
 Stop calling `send()` and the radio takes the sticks back. Roll/pitch/yaw are scaled to
-at most 25 % of stick and throttle to -100..0 % in the radio script (`LIM`, `THR_LO`, `THR_HI`).
+at most 50 % of stick (about 10° of tilt) and throttle to -100..+10 % in the radio script (`LIM`, `THR_LO`, `THR_HI`; raised 13 Dec from 25 % and 0 % for the first hover).
 
 Tests: `lua tests/test_n3ctl.lua` (the radio script against stand-ins for EdgeTX) and
 `python3 -m unittest discover tests`.
@@ -147,8 +147,8 @@ Other facts from the 2.10.0 source:
 2. L2 = L1 AND SD down.
 3. CH1-CH4 each have a second mix line: source GV1-GV4, multiplex **Replace**, switch L2.
    Without L2 the sticks fly as normal.
-4. In the script: `LIM` = max roll/pitch/yaw (25 %), `THR_LO`..`THR_HI` = throttle range the
-   Mac may use (-100..0 %, so at most mid-stick). Edit the file to change them.
+4. In the script: `LIM` = max roll/pitch/yaw (50 %), `THR_LO`..`THR_HI` = throttle range the
+   Mac may use (-100..+10 %, so at most a little above mid-stick). Edit the file to change them.
 5. **CH8 is gone**, so SD only means "Mac flies". The beeper has no switch in this model.
 6. CH5 (arm) and CH7 (turtle) are never touched. The startup switch warning wants SD up.
 7. L3 = SD down AND NOT L1. While on, SF1 vibrates and SF2 plays Wrn1 every second:

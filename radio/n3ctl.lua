@@ -17,8 +17,8 @@
 -- script crashes or is unloaded (opening any tool script unloads it).
 
 local STALE = 15               -- 10 ms ticks without a valid command before giving up
-local LIM = 25                 -- max roll/pitch/yaw, % of full stick
-local THR_LO, THR_HI = -100, 0 -- throttle range the Mac may use, % (-100 = stick bottom)
+local LIM = 50                 -- max roll/pitch/yaw, % of full stick (50 = about 10° of tilt; 13 Dec, was 25)
+local THR_LO, THR_HI = -100, 10 -- throttle range the Mac may use, % (-100 = stick bottom; ceiling 49 % after the curve, was 0)
 
 local GV_ROLL, GV_PTCH, GV_THR, GV_YAW, GV_BEAT = 0, 1, 2, 3, 4
 local FM = 0
