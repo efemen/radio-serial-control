@@ -13,7 +13,7 @@ Run as `python3 -m radio_serial_control ...` or `n3radio ...` after `pip install
 Commands go out at 50 Hz. Ctrl-C stops sending; the radio gives up after 150 ms.
 Standard library only. Props off for anything but `listen`.
 """
-import math, os, statistics, sys, time
+import math, os, signal, statistics, sys, time
 
 from .link import Link, RadioNotFound, find_port, open_port
 
@@ -118,7 +118,9 @@ def telem(secs, csv_path=None):
     rows = []
 
     def on_line(now, d):
-        rows.append(dict(mac_t=round(now - t0, 4), t10=d["t10"], seq=d["seq"], gap_ms=d["gap_ms"],
+        # mac_wall: the Mac's clock (Unix seconds), so other logs (video, cues) can be lined up.
+        rows.append(dict(mac_t=round(now - t0, 4), mac_wall=round(time.time() - (time.monotonic() - now), 4),
+                         t10=d["t10"], seq=d["seq"], gap_ms=d["gap_ms"],
                          ch=" ".join(map(str, d.get("ch", []))),
                          **{k: d.get(k) for k in TELEM_FIELDS}))
         for k in TELEM_FIELDS:
@@ -130,6 +132,13 @@ def telem(secs, csv_path=None):
             seen["fm"].add(d["fm"])
 
     link.on_line = on_line
+
+    # Stop cleanly (and save) on Ctrl-C or SIGTERM, also when started in the background by a script,
+    # where the shell makes SIGINT ignored.
+    def _stop(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGINT, _stop)
+    signal.signal(signal.SIGTERM, _stop)
     print("telemetry from %s for %.0f s, saving to %s. Ctrl-C to stop." % (path, secs, csv_path))
     t0 = time.monotonic()
     next_print = t0 + 0.5
