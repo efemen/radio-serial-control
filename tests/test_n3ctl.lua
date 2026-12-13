@@ -17,6 +17,16 @@ model = { setGlobalVariable = function(i, fm, v)
   assert(v >= -1024 and v <= 1024 and v == math.floor(v), "GVAR value out of range: " .. tostring(v))
   GV[i + 1] = v; writes = writes + 1
 end }
+local FM = "ANGL*"
+local OUT = { [0] = 11, 22, 33, 44, 1024 }
+local LS = { [1] = true, [2] = false }
+function getValue(n)
+  if n == "Ptch" then return 0.12 elseif n == "RQly" then return 100 elseif n == "RxBt" then return 3.85
+  elseif n == "FM" then return FM elseif n == "Curr" then return 1.5 end
+  return 0
+end
+function getOutputValue(i) return OUT[i] or 0 end
+function getLogicalSwitchValue(i) return LS[i] end
 INVERS, BLINK = 1, 2
 lcd = { clear = function() end, drawText = function(_, _, s) assert(type(s) == "string") end }
 
@@ -32,7 +42,12 @@ local function check(cond, what) assert(cond, what); passed = passed + 1 end
 
 step(5)
 check(GV[3] == -1024 and GV[5] == 0, "no command: throttle at bottom, heartbeat still")
-check(#tele() == 13 and tele()[1] == "T", "telemetry line has 13 fields")
+check(#tele() == 27 and tele()[1] == "T", "telemetry line has 27 fields")
+check(tele()[14] == "1" and tele()[15] == "0", "ctl and alarm from L2 and L3")
+check(tele()[16] == "11" and tele()[20] == "1024", "channel outputs CH1-CH5")
+check(tele()[21] == "ANGL*" and tele()[22] == "1.5", "flight mode text and current")
+FM = "A,B"; step(5); check(tele()[21] == "AB" and #tele() == 27, "commas removed from flight mode")
+FM = 0; step(5); check(tele()[21] == "-", "no telemetry: flight mode '-'")
 
 step(5, "S,1,1000,0,0,0\n")
 check(GV[1] == 256 and GV[3] == -512 and GV[5] == 100, "full roll scaled by 25 %, mid throttle maps to -50 %, heartbeat steps")

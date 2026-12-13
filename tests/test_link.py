@@ -26,6 +26,16 @@ class LinkTest(unittest.TestCase):
         self.assertAlmostEqual(d["roll"], -0.31)
         self.assertEqual(len(self.link.rtts), 1)
 
+    def test_full_line(self):
+        self.link.handle("T,500,0,9999,5,0.120,-0.310,0.010,3.60,100,87,4,1,"
+                         "1,0,11,22,-1024,44,1024,ANGL*,1.5,12,80,-60,9,25", now=0)
+        d = self.link.last
+        self.assertTrue(d["ctl"])
+        self.assertFalse(d["alarm"])
+        self.assertEqual(d["ch"], [11, 22, -1024, 44, 1024])
+        self.assertEqual((d["fm"], d["capa"], d["batpct"], d["rss1"], d["rsnr"], d["tpwr"]),
+                         ("ANGL*", 12, 80, -60, 9, 25))
+
     def test_old_ten_field_line_and_garbage(self):
         self.link.handle("T,500,0,9999,5,0,0,0,0,0", now=0)
         self.assertEqual(self.link.last["rx"], [0, 0, 0])

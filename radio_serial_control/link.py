@@ -1,7 +1,8 @@
 """Serial link to the n3ctl script on an EdgeTX radio (macOS, standard library only).
 
 Mac -> radio:  S,<seq>,<roll>,<pitch>,<thr>,<yaw>\\n   values -1000..1000
-Radio -> Mac:  T,<t10ms>,<seq>,<age10ms>,<gap10ms>,<ptch>,<roll>,<yaw>,<rxbt>,<rqly>[,<rxBytes>,<good>,<bad>]\\n
+Radio -> Mac:  T,<t10ms>,<seq>,<age10ms>,<gap10ms>,<ptch>,<roll>,<yaw>,<rxbt>,<rqly>[,<rxBytes>,<good>,<bad>
+               [,<ctl>,<alarm>,<ch1>..<ch5>,<fm>,<curr>,<capa>,<bat%>,<1rss>,<rsnr>,<tpwr>]]\\n
 """
 import glob
 import os
@@ -54,6 +55,7 @@ class Link:
         self.bad = 0
         self.last = None     # newest telemetry as a dict
         self.last_rx = None  # time of the newest telemetry line
+        self.on_line = None  # optional callback(now, telemetry dict)
 
     def send(self, roll=0, pitch=0, thr=-1000, yaw=0):
         """Send one command. Values -1000..1000; thr -1000 is the bottom of the allowed range."""
@@ -84,7 +86,7 @@ class Link:
 
     def handle(self, line, now):
         f = line.split(",")
-        if len(f) not in (10, 13) or f[0] != "T":
+        if len(f) not in (10, 13, 27) or f[0] != "T":
             if line:
                 self.bad += 1
             return
@@ -93,6 +95,12 @@ class Link:
             ptch, roll, yaw, rxbt = (float(x) for x in f[5:9])
             rqly = int(f[9])
             rx = [int(x) for x in f[10:13]] or [0, 0, 0]
+            extra = {}
+            if len(f) == 27:
+                extra = dict(ctl=f[13] == "1", alarm=f[14] == "1",
+                             ch=[int(x) for x in f[15:20]], fm=f[20], curr=float(f[21]),
+                             capa=int(f[22]), batpct=int(f[23]), rss1=int(f[24]),
+                             rsnr=int(f[25]), tpwr=int(f[26]))
         except ValueError:
             self.bad += 1
             return
@@ -102,8 +110,10 @@ class Link:
         self.ages.append(age * 10)
         if seq in self.sent:
             self.rtts.append(now - self.sent.pop(seq))
-        self.last = dict(seq=seq, age_ms=age * 10, gap_ms=gap * 10, ptch=ptch,
-                         roll=roll, yaw=yaw, rxbt=rxbt, rqly=rqly, rx=rx)
+        self.last = dict(t10=_t10, seq=seq, age_ms=age * 10, gap_ms=gap * 10, ptch=ptch,
+                         roll=roll, yaw=yaw, rxbt=rxbt, rqly=rqly, rx=rx, **extra)
+        if self.on_line is not None:
+            self.on_line(now, self.last)
 
 
 class Radio:

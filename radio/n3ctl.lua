@@ -7,7 +7,9 @@
 -- Needs System > Hardware > USB-VCP = LUA, and "USB Serial (VCP)" chosen when plugging in.
 --
 -- Mac sends lines:  S,<seq>,<roll>,<pitch>,<thr>,<yaw>\n   values -1000..1000
--- Radio sends:      T,<t10ms>,<seq>,<age10ms>,<gap10ms>,<ptch>,<roll>,<yaw>,<rxbt>,<rqly>,<rxBytes>,<good>,<bad>\n
+-- Radio sends:      T,<t10ms>,<seq>,<age10ms>,<gap10ms>,<ptch>,<roll>,<yaw>,<rxbt>,<rqly>,<rxBytes>,<good>,<bad>,
+--                     <ctl>,<alarm>,<ch1>,<ch2>,<ch3>,<ch4>,<ch5>,<fm>,<curr>,<capa>,<bat%>,<1rss>,<rsnr>,<tpwr>\n
+--   ctl = L2 (Mac in control), alarm = L3, chN = channel outputs -1024..1024, fm = flight mode text
 --
 -- GV1..GV4 = roll, pitch, throttle, yaw (-1024..1024). GV5 = heartbeat.
 -- The heartbeat steps every run while commands are fresh and stops when they are not.
@@ -47,6 +49,17 @@ local function tele(name)
   local v = getValue(name)
   if type(v) ~= "number" then return 0 end
   return v
+end
+
+local function fmText()
+  local v = getValue("FM")
+  if type(v) ~= "string" or v == "" then return "-" end
+  return (string.gsub(v, "[,\r\n]", ""))
+end
+
+local function lsw(i)
+  if getLogicalSwitchValue(i) then return 1 end
+  return 0
 end
 
 local function parse(line)
@@ -111,9 +124,12 @@ local function work()
   setGv(GV_YAW, out[4])
   setGv(GV_BEAT, beat)
 
-  serialWrite(string.format("T,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.2f,%d,%d,%d,%d\n",
+  serialWrite(string.format("T,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s,%.1f,%d,%d,%d,%d,%d\n",
     fl(now), fl(seq), fl(clamp(age, 0, 9999)), fl(lastGap),
-    tele("Ptch"), tele("Roll"), tele("Yaw"), tele("RxBt"), fl(tele("RQly")), rxBytes % 1000000, good % 1000000, bad % 1000000))
+    tele("Ptch"), tele("Roll"), tele("Yaw"), tele("RxBt"), fl(tele("RQly")),
+    rxBytes % 1000000, good % 1000000, bad % 1000000,
+    lsw(1), lsw(2), getOutputValue(0), getOutputValue(1), getOutputValue(2), getOutputValue(3), getOutputValue(4),
+    fmText(), tele("Curr"), fl(tele("Capa")), fl(tele("Bat%")), fl(tele("1RSS")), fl(tele("RSNR")), fl(tele("TPWR"))))
   return age
 end
 
@@ -137,7 +153,7 @@ local function run(event)
   lcd.drawText(1, 14, string.format("R %5d  P %5d", out[1], out[2]))
   lcd.drawText(1, 24, string.format("T %5d  Y %5d", out[3], out[4]))
   lcd.drawText(1, 36, string.format("age %d ms  gap %d ms", math.floor(clamp(age, 0, 9999) * 10), math.floor(lastGap * 10)))
-  lcd.drawText(1, 48, string.format("rx %d ok %d bad %d", rxBytes % 100000, good % 100000, bad % 100000))
+  lcd.drawText(1, 48, string.format("%s  %s  ok %d", fmText(), lsw(1) == 1 and "MAC" or "pilot", good % 100000))
   return 0
 end
 

@@ -5,6 +5,8 @@ Run as `python3 -m radio_serial_control ...` or `n3radio ...` after `pip install
   n3radio listen            print telemetry and how evenly the script runs
   n3radio neutral [secs]    send centred sticks, throttle at ThrLo
   n3radio wave AXIS [secs]  slow sine on roll|pitch|thr|yaw, for the channel monitor
+  n3radio telem [secs] [csv]  listen only; how often each telemetry value really changes,
+                            every line saved to csv (default 60 s, telem-<time>.csv)
   n3radio failsafe [secs]   roll sine that survives cable pulls; logs when the link
                             and the script stop and come back (default 300 s)
 
@@ -42,6 +44,8 @@ def report(link, secs):
 
 def main():
     args = sys.argv[1:]
+    if args and args[0] == "telem":
+        return telem(float(args[1]) if len(args) > 1 else 60.0, args[2] if len(args) > 2 else None)
     if args and args[0] == "failsafe":
         return failsafe(float(args[1]) if len(args) > 1 else 300.0)
     if not args or args[0] not in ("listen", "neutral", "wave"):
@@ -93,6 +97,76 @@ def main():
         print("\nNo telemetry. Check: model N3 CTL selected, USB-VCP = LUA,"
               " and USB Serial (VCP) chosen when plugging in.")
     report(link, time.monotonic() - t0)
+
+
+TELEM_FIELDS = ("ptch", "roll", "yaw", "rxbt", "rqly", "fm", "curr", "capa", "batpct",
+                "rss1", "rsnr", "tpwr", "ctl", "alarm")
+
+
+def telem(secs, csv_path=None):
+    """Listen only. Report how often each value changes, since the script repeats stale ones."""
+    import csv
+    try:
+        fd, path = open_port(os.environ.get("N3RADIO_PORT"))
+    except RadioNotFound as e:
+        sys.exit(str(e))
+    csv_path = csv_path or time.strftime("telem-%Y%m%d-%H%M%S.csv")
+    link = Link(fd)
+    changes = {k: [] for k in TELEM_FIELDS}   # Mac times at which the value changed
+    seen = {k: set() for k in ("fm",)}
+    prev = {}
+    rows = []
+
+    def on_line(now, d):
+        rows.append(dict(mac_t=round(now - t0, 4), t10=d["t10"], seq=d["seq"], gap_ms=d["gap_ms"],
+                         ch=" ".join(map(str, d.get("ch", []))),
+                         **{k: d.get(k) for k in TELEM_FIELDS}))
+        for k in TELEM_FIELDS:
+            v = d.get(k)
+            if k in prev and v != prev[k]:
+                changes[k].append(now)
+            prev[k] = v
+        if "fm" in d:
+            seen["fm"].add(d["fm"])
+
+    link.on_line = on_line
+    print("telemetry from %s for %.0f s, saving to %s. Ctrl-C to stop." % (path, secs, csv_path))
+    t0 = time.monotonic()
+    next_print = t0 + 0.5
+    try:
+        while time.monotonic() - t0 < secs:
+            link.poll(0.05)
+            if time.monotonic() >= next_print and link.last:
+                d = link.last
+                print("\r%-6s ptch %+6.2f roll %+6.2f yaw %+6.2f  bat %4.2f V %3s %%  %4.1f A  lq %3d  rss %4s  %s   "
+                      % (d.get("fm", "?"), d["ptch"], d["roll"], d["yaw"], d["rxbt"], d.get("batpct", "?"),
+                         d.get("curr", 0.0), d["rqly"], d.get("rss1", "?"), "MAC" if d.get("ctl") else "pilot"),
+                      end="", flush=True)
+                next_print += 0.5
+    except KeyboardInterrupt:
+        pass
+    finally:
+        os.close(fd)
+    took = time.monotonic() - t0
+    if rows:
+        with open(csv_path, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+    print("\n\n%d lines in %.1f s (%.1f/s), saved to %s" % (len(rows), took, len(rows) / max(took, 1e-9), csv_path))
+    if not rows or "fm" not in link.last:
+        print("Old script on the radio? It does not send flight mode and the other new fields.")
+    print("\nHow often each value changed (a still drone changes less; rock it gently):")
+    print("  %-7s %8s %10s %12s" % ("value", "changes", "per s", "longest same"))
+    for k in TELEM_FIELDS:
+        c = changes[k]
+        if not c:
+            print("  %-7s %8d %10s %12s" % (k, 0, "-", "whole run"))
+            continue
+        gaps = [b - a for a, b in zip([t0] + c, c + [t0 + took])]
+        print("  %-7s %8d %10.1f %10.2f s" % (k, len(c), len(c) / took, max(gaps)))
+    if seen["fm"]:
+        print("\nflight modes seen:", ", ".join(sorted(seen["fm"])))
 
 
 def failsafe(secs):
