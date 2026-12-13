@@ -105,6 +105,20 @@ and the whole card was backed up first (kept outside this repo, in `dji-n3-live/
   (Mac timeline **measured**; channels and alarm **seen on the radio**.)
 - Drone-on, props-off check in Betaflight was skipped on purpose (13 Dec 2026).
 
+## Telemetry over ELRS (drone on, props off, 13 Dec 2026)
+
+`telem` mode, Mac listening only. Attitude is what the state estimator needs.
+
+| ELRS setting | Attitude updates while moving | Arm switch -> flight mode in telemetry |
+|---|---|---|
+| 50 Hz, telem ratio Std (as found) | every **4.5 s** (battery, current too) | 2.0 s (disarm about 5 s) |
+| **250 Hz, telem ratio 1:2, 25 mW** (now) | **8.4/s**, median 96 ms apart, max 160 ms | about 60 ms (disarm about 100 ms) |
+
+(**measured**; times have +-50 ms resolution because the script runs every 50 ms.)
+At 250 Hz 1:2 attitude arrives at about 10 Hz, Betaflight's own limit, so faster ELRS rates
+would not help telemetry. Model Match is off. Flight mode text from Betaflight: `STAB` = Angle,
+`HOR` = Horizon, `*` = disarmed. Battery, current and mAh update every 1-2 s.
+
 ## Why GVARs and not a mix script
 
 Read in the EdgeTX 2.10.0 source:
