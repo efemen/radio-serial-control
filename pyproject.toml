@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "radio-serial-control"
+version = "0.1.0"
+description = "Drive an EdgeTX radio's sticks from a Mac over USB serial, with a watchdog on the radio"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+n3radio = "radio_serial_control.cli:main"
+
+[tool.setuptools]
+packages = ["radio_serial_control"]
